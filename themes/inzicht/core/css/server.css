@@ -1127,6 +1127,13 @@ button.iz-kpi__row:hover {
 }
 .iz-pill { border-radius: var(--iz-radius-pill); }
 .iz-badge { border-radius: var(--iz-radius-sm); }
+/* Dutch labels are written in sentence case ("Wacht op ondertekening") and the
+   translations already carry the right capitals, so capitalising every word
+   would turn them into "Wacht Op Ondertekening". English keeps the rule above. */
+html[lang^="nl"] .iz-pill,
+html[lang^="nl"] .iz-badge {
+	text-transform: none;
+}
 /* Larger pill for a primary status readout rather than a table cell. */
 .iz-pill--lg { font-size: var(--iz-fs-md); font-weight: 700; padding: 5px 12px; }
 
