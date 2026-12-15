@@ -19,6 +19,7 @@
      6. Header logo sizing
      7. Login page (handles its own light/dark scheme)
      8. In Zicht UI primitives (.iz-*) — opt-in classes for our own apps
+     9. Talk (spreed) — floating-card restyle, scoped to Talk pages only
    ============================================================================ */
 
 
@@ -2269,4 +2270,1072 @@ button.iz-tab:focus-visible {
 	.iz-btn--primary:hover:not(:disabled) {
 		transform: none;
 	}
+}
+
+
+/* ============================================================================
+   ===== 9. Talk (spreed) — "floating cards" =====
+
+   Restyles Nextcloud Talk (branded "ProjectLijn") 1:1 to Option B of the
+   "Talk restyle — In Zicht design options" canvas: the conversation list,
+   the chat and the right sidebar are separate white cards on the pink
+   backdrop, like the Projects app. Sizes, type and colours below are the
+   canvas values.
+
+   Rules for this section:
+     - CSS only, look only. Nothing here changes what Talk does: no
+       display:none on controls, no pointer-events, and no position, z-index
+       or overflow on the chat's scrollers.
+     - The conversation and participant lists are virtualised with a FIXED
+       row height (Talk measures nothing). Restyle rows inside that height:
+       a row's outer box must stay 48px + Talk's own wrapper padding.
+     - Two scope roots, both of which only match on a Talk page:
+         #content-vue.app-talk             the app itself
+         body:has(#content-vue.app-talk)   menus, popovers and dialogs, which Talk
+                                           teleports to <body>
+       The ID lifts specificity to (1,x,x), so these win over Talk's scoped
+       [data-v-…] rules without !important or build hashes.
+     - An ID rule also beats Talk's own :hover/:focus/:active variant of the
+       same property, so those variants are restated next to the rule.
+     - Colours come from the section 3 tokens, so light and dark follow. The
+       few SVG icons are data URIs (they can't read CSS variables) and come in
+       a light and a dark variant below — KEEP THE THREE BLOCKS IN SYNC.
+     - Both chat styles are covered: "Message bubbles" (.message--sided) and
+       "Messages list" (.message without --sided), a per-user setting.
+
+   Talk class names used here (re-check after every Talk upgrade):
+   .app-navigation(-toggle-wrapper) .app-content .app-sidebar .top-bar
+   .conversation(-icon) .list-item(-content__*) .counter-bubble__counter
+   .left-sidebar-button .chatView .message(--sided) .message-body .quote
+   .messages-date__text .message-unread-marker .message__pinned .pin-icon
+   .message-buttons-bar .reactions-wrapper .poll-card .new-message-form
+   .rich-contenteditable__input .audio-recorder .scroll-to-bottom__button
+   .app-sidebar-tabs__nav/__highlight ._sidebarTabsButton_* .participant
+   .dashboard-section(__bar/__title) .talk-dashboard__* #call-container
+   .bottom-bar .v-popper--theme-nc-popover-9 .modal-container .dialog__name
+   ============================================================================ */
+
+/* — 9.0 Talk tokens — */
+:root,
+body {
+	--iz-talk-gap: 16px;
+	--iz-talk-chat-bg: var(--color-background-plain);
+	--iz-talk-menu-shadow: 0 16px 40px -12px oklch(0.25 0.08 290 / 0.25), 0 2px 6px oklch(0 0 0 / 0.06);
+	--iz-talk-stage: oklch(0.19 0.03 285);
+	--iz-talk-ico-users: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23642560' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='9' cy='8' r='3.5'/><path d='M2.5 20a6.5 6.5 0 0 1 13 0'/><path d='M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6'/></svg>");
+	--iz-talk-ico-user: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23642560' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='8' r='4'/><path d='M4 21a8 8 0 0 1 16 0'/></svg>");
+	--iz-talk-ico-chatplus: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23642560' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z'/><path d='M12 9v6M9 12h6'/></svg>");
+	--iz-talk-ico-calendar: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23bb4cb5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='5' width='18' height='16' rx='3'/><path d='M3 10h18M8 3v4M16 3v4'/></svg>");
+	--iz-talk-ico-at: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23bb4cb5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='4'/><path d='M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8'/></svg>");
+	--iz-talk-ico-bell: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23bb4cb5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9'/><path d='M10.3 21a1.94 1.94 0 0 0 3.4 0'/></svg>");
+}
+[data-themes][data-theme-dark] {
+	--iz-talk-chat-bg: var(--color-background-hover);
+	--iz-talk-menu-shadow: 0 16px 40px -12px oklch(0 0 0 / 0.6);
+	--iz-talk-ico-users: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d991d2' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='9' cy='8' r='3.5'/><path d='M2.5 20a6.5 6.5 0 0 1 13 0'/><path d='M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6'/></svg>");
+	--iz-talk-ico-user: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d991d2' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='8' r='4'/><path d='M4 21a8 8 0 0 1 16 0'/></svg>");
+	--iz-talk-ico-chatplus: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d991d2' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z'/><path d='M12 9v6M9 12h6'/></svg>");
+	--iz-talk-ico-calendar: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23cf57c8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='5' width='18' height='16' rx='3'/><path d='M3 10h18M8 3v4M16 3v4'/></svg>");
+	--iz-talk-ico-at: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23cf57c8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='4'/><path d='M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8'/></svg>");
+	--iz-talk-ico-bell: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23cf57c8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9'/><path d='M10.3 21a1.94 1.94 0 0 0 3.4 0'/></svg>");
+}
+@media (prefers-color-scheme: dark) {
+	[data-themes][data-theme-default] {
+		--iz-talk-chat-bg: var(--color-background-hover);
+		--iz-talk-menu-shadow: 0 16px 40px -12px oklch(0 0 0 / 0.6);
+		--iz-talk-ico-users: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d991d2' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='9' cy='8' r='3.5'/><path d='M2.5 20a6.5 6.5 0 0 1 13 0'/><path d='M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6'/></svg>");
+		--iz-talk-ico-user: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d991d2' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='8' r='4'/><path d='M4 21a8 8 0 0 1 16 0'/></svg>");
+		--iz-talk-ico-chatplus: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d991d2' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z'/><path d='M12 9v6M9 12h6'/></svg>");
+		--iz-talk-ico-calendar: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23cf57c8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='5' width='18' height='16' rx='3'/><path d='M3 10h18M8 3v4M16 3v4'/></svg>");
+		--iz-talk-ico-at: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23cf57c8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='4'/><path d='M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8'/></svg>");
+		--iz-talk-ico-bell: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23cf57c8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9'/><path d='M10.3 21a1.94 1.94 0 0 0 3.4 0'/></svg>");
+	}
+}
+
+/* — 9.1 Layout: three floating cards (desktop only) —
+   16px between cards, 16px from the header, 24px from the right and bottom
+   edge, 24px from the app rail (custom_layout already leaves 12px).
+   Below 1024px Talk turns the list and sidebar into overlays; the card
+   layout is left to Talk there. */
+@media only screen and (min-width: 1024px) {
+	#content-vue.app-talk {
+		background: transparent;
+		padding: var(--iz-talk-gap) 24px var(--iz-talk-gap) 12px;
+	}
+
+	#content-vue.app-talk > .app-navigation,
+	#content-vue.app-talk > .app-content,
+	#content-vue.app-talk > .app-sidebar {
+		background-color: var(--color-main-background);
+		border: 1px solid var(--color-border);
+		border-radius: var(--border-radius-container);
+		box-shadow: var(--iz-shadow);
+	}
+
+	/* List: canvas width at 1440px, narrower on smaller screens. The closed
+	   state slides it fully out, past the 12px rail gap as well. */
+	#content-vue.app-talk > .app-navigation {
+		width: clamp(300px, 30vw, 440px);
+		margin-inline-end: var(--iz-talk-gap);
+	}
+	#content-vue.app-talk > .app-navigation.app-navigation--closed {
+		margin-inline-start: calc(-1 * clamp(300px, 30vw, 440px) - 12px);
+		margin-inline-end: 0;
+	}
+
+	/* The collapse toggle hangs off the list's edge. Put it where the canvas
+	   has it: 16px inside the chat card, centred on the 64px top bar. */
+	#content-vue.app-talk > .app-navigation .app-navigation-toggle-wrapper {
+		top: 15px;
+		margin-inline-end: calc(-1 * (var(--default-clickable-area) + var(--iz-talk-gap) + 17px - 8px));
+	}
+	#content-vue.app-talk > .app-navigation.app-navigation--closed .app-navigation-toggle-wrapper {
+		margin-inline-end: calc(-1 * (var(--default-clickable-area) + 17px - 8px));
+	}
+
+	#content-vue.app-talk > .app-sidebar {
+		margin-inline-start: var(--iz-talk-gap);
+	}
+
+	/* Home has no single card: its sections are the cards. */
+	#content-vue.app-talk > .app-content:has(.talk-dashboard-wrapper) {
+		background-color: transparent;
+		border-color: transparent;
+		box-shadow: none;
+	}
+}
+
+/* Below 1024px the list opens as an overlay. Talk gives it a translucent
+   blur that lets the chat show through; make it a solid sheet. */
+@media only screen and (max-width: 1023.98px) {
+	#content-vue.app-talk > .app-navigation:not(.app-navigation--closed) {
+		background-color: var(--color-main-background);
+		box-shadow: var(--iz-shadow-modal);
+	}
+}
+
+/* — 9.2 Conversation list — */
+#content-vue.app-talk .app-navigation__content {
+	padding: 12px 6px;
+	box-sizing: border-box;
+}
+#content-vue.app-talk .navigation-top {
+	padding-block: 0 2px;
+	gap: 8px;
+}
+#content-vue.app-talk .app-navigation .navigation-buttons-container {
+	padding-inline: 4px;
+}
+#content-vue.app-talk .left-sidebar-button__content {
+	padding-inline-start: 0;
+}
+
+/* Search fields (list + participants): one 1px ring, 8px corners, 14px.
+   Talk draws the border as a box-shadow from --input-border-color, which
+   it changes on hover/focus, so only the resting colour is set here. */
+#content-vue.app-talk .search-box .input-field__input {
+	--input-border-box-shadow: 0 0 0 1px var(--input-border-color);
+	font-size: 14px;
+	border-radius: var(--border-radius-element);
+	background-color: var(--color-main-background);
+}
+#content-vue.app-talk .search-box .input-field__input:not(:focus):not(:hover) {
+	--input-border-color: var(--color-border-dark);
+}
+
+/* Home / Threads / App settings rows */
+#content-vue.app-talk .left-sidebar-button {
+	font-size: 14px;
+	border-radius: var(--border-radius-large);
+}
+#content-vue.app-talk .left-sidebar-button .left-sidebar-button__text {
+	font-weight: 500;
+}
+#content-vue.app-talk .left-sidebar-button--active,
+#content-vue.app-talk .left-sidebar-button--active:hover {
+	background-color: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text);
+	box-shadow: var(--iz-shadow-lift);
+}
+#content-vue.app-talk .left-sidebar-button--active .left-sidebar-button__text {
+	font-weight: 600;
+}
+#content-vue.app-talk .left-sidebar-button--active::before {
+	content: none;
+}
+
+/* Conversation rows: 36px tile, 14px name, 12px preview, 10px corners.
+   Row height stays 48px (virtualised list, see the section rules). */
+#content-vue.app-talk .conversation .list-item {
+	padding: 4px 10px;
+	border-radius: var(--border-radius-large);
+}
+#content-vue.app-talk .conversation .list-item__anchor {
+	gap: 10px;
+}
+#content-vue.app-talk .conversation .conversation-icon,
+#content-vue.app-talk .conversation .conversation-icon .avatar,
+#content-vue.app-talk .conversation .conversation-icon .avatardiv,
+#content-vue.app-talk .conversation .conversation-icon .avatardiv img {
+	width: 36px;
+	height: 36px;
+}
+#content-vue.app-talk .conversation .list-item-content {
+	padding-inline-start: 0;
+}
+#content-vue.app-talk .conversation .list-item-content__name {
+	font-size: 14px;
+	font-weight: 500;
+	color: var(--color-main-text);
+}
+#content-vue.app-talk .conversation .list-item-content__subname {
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--color-text-maxcontrast);
+}
+#content-vue.app-talk .conversation .list-item-content__subname--bold,
+#content-vue.app-talk .conversation .list-item-content__name:has(+ .list-item-content__subname--bold) {
+	font-weight: 600;
+}
+#content-vue.app-talk .conversation.list-item__wrapper--active .list-item,
+#content-vue.app-talk .conversation.list-item__wrapper--active .list-item:hover {
+	background-color: var(--color-primary-element-light);
+	box-shadow: var(--iz-shadow-lift);
+}
+#content-vue.app-talk .conversation.list-item__wrapper--active .list-item::before {
+	content: none;
+}
+#content-vue.app-talk .conversation.list-item__wrapper--active .list-item-content__name {
+	font-weight: 600;
+	color: var(--color-primary-element-light-text);
+}
+#content-vue.app-talk .conversation.list-item__wrapper--active .list-item-content__subname {
+	color: var(--color-primary-element-light-text);
+}
+/* The row's "…" button on hover: a small white button with a hairline ring */
+#content-vue.app-talk .conversation .list-item-content__actions .action-item__menutoggle {
+	background-color: var(--color-main-background);
+	box-shadow: 0 0 0 1px var(--color-border);
+}
+
+/* Unread counters: 20px, 11px bold. Plain = white with a pink ring,
+   mention = solid accent. */
+#content-vue.app-talk .counter-bubble__counter {
+	--counter-bubble-height: 20px;
+	font-size: var(--iz-fs-xs);
+	font-weight: 700;
+	padding-inline: 6px;
+	background-color: var(--color-main-background);
+	color: var(--color-primary-element-light-text);
+	box-shadow: inset 0 0 0 1px var(--color-primary-element-light-hover);
+}
+#content-vue.app-talk .counter-bubble__counter--highlighted {
+	background-color: var(--color-primary-element);
+	color: var(--color-primary-element-text);
+	box-shadow: none;
+}
+
+/* Favourite star: Talk hard-codes yellow; the platform's favourite is pink.
+   Small, on a white disc, at the tile's top-right corner. */
+#content-vue.app-talk .conversation-icon .overlap-icon {
+	top: -5px;
+	inset-inline-start: auto;
+	inset-inline-end: -5px;
+	line-height: 0;
+	padding: 1px;
+	border-radius: 50%;
+	background-color: var(--color-main-background);
+}
+#content-vue.app-talk .conversation-icon .overlap-icon svg {
+	fill: var(--color-favorite);
+	width: 12px;
+	height: 12px;
+}
+/* Public-link badge: white disc with a hairline ring */
+#content-vue.app-talk .conversation-icon__type {
+	box-shadow: 0 0 0 1px var(--color-border);
+}
+
+/* Avatars and conversation tiles: rounded squares (10px at 36px). */
+#content-vue.app-talk .conversation-icon .avatar,
+#content-vue.app-talk .avatardiv,
+#content-vue.app-talk .avatardiv img,
+#content-vue.app-talk .mention-chip__icon,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .avatardiv,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .avatardiv img {
+	border-radius: 28%;
+}
+/* User pictures (server images, initials included): a hairline ring so
+   they read as the canvas' tiles. */
+#content-vue.app-talk .avatardiv > img,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .avatardiv > img {
+	box-shadow: inset 0 0 0 1px var(--color-border);
+	outline: 1px solid var(--color-border);
+	outline-offset: -1px;
+}
+/* Talk's default room pictures (grey square, white glyph) become the
+   canvas tile: tinted accent square with an accent glyph. The server image
+   is pushed out of the box; the tile is the element's own background. */
+#content-vue.app-talk .conversation-icon img.avatar.icon[src*="v=814471ef"],
+#content-vue.app-talk .conversation-icon img.avatar.icon[src*="v=b17bd89d"],
+#content-vue.app-talk .conversation-icon img.avatar.icon[src*="v=5bddd461"],
+#content-vue.app-talk .conversation-icon img.avatar.icon[src*="v=b0135871"] {
+	object-position: -9999px 0;
+	background: var(--color-primary-element-light) center / 50% no-repeat;
+}
+#content-vue.app-talk .conversation-icon img.avatar.icon[src*="v=814471ef"],
+#content-vue.app-talk .conversation-icon img.avatar.icon[src*="v=b17bd89d"] {
+	background-image: var(--iz-talk-ico-users);
+}
+#content-vue.app-talk .conversation-icon img.avatar.icon[src*="v=5bddd461"] {
+	background-image: var(--iz-talk-ico-user);
+}
+#content-vue.app-talk .conversation-icon img.avatar.icon[src*="v=b0135871"] {
+	background-image: var(--iz-talk-ico-chatplus);
+}
+
+/* — 9.3 Chat header (64px) — */
+#content-vue.app-talk .top-bar {
+	min-height: 65px;
+	padding-block: 12px;
+	padding-inline: 16px;
+	gap: 12px;
+}
+#content-vue.app-talk .top-bar:not(.top-bar--in-call) {
+	background-color: var(--color-main-background);
+	border-bottom-color: var(--color-border);
+}
+@media only screen and (min-width: 1024px) {
+	#content-vue.app-talk .top-bar--authorised:not(.top-bar--sidebar) .top-bar__icon-wrapper {
+		margin-inline-start: calc(var(--default-clickable-area) + 12px);
+	}
+}
+#content-vue.app-talk .top-bar .conversation-icon,
+#content-vue.app-talk .top-bar .conversation-icon .avatar,
+#content-vue.app-talk .top-bar .conversation-icon .avatardiv img {
+	width: 40px;
+	height: 40px;
+}
+#content-vue.app-talk .top-bar .conversation-header__text {
+	margin-inline-start: 0;
+	line-height: normal;
+}
+#content-vue.app-talk .conversation-header .title {
+	font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+	font-size: 19px;
+	font-weight: 700;
+	line-height: 24px;
+}
+#content-vue.app-talk .conversation-header .description {
+	font-size: var(--iz-fs-sm);
+	line-height: 16px;
+}
+#content-vue.app-talk .top-bar .button-vue--primary {
+	font-size: var(--iz-fs-md);
+	font-weight: 600;
+	box-shadow: var(--iz-shadow-accent);
+}
+#content-vue.app-talk .top-bar .upcoming-meeting.button-vue--secondary {
+	background-color: var(--color-main-background);
+	color: var(--color-main-text);
+	border: 1px solid var(--color-border-dark);
+}
+#content-vue.app-talk .top-bar .upcoming-meeting.button-vue--secondary:hover {
+	background-color: var(--color-background-hover);
+}
+
+/* — 9.4 Chat area — */
+#content-vue.app-talk .chatView {
+	background-color: var(--iz-talk-chat-bg);
+}
+
+#content-vue.app-talk .messages-list__scroller .scroller__content {
+	padding-inline: 14px;
+}
+
+/* Pinned message: floating card with an accent pin tile */
+#content-vue.app-talk .message__pinned {
+	margin: 10px 16px 0;
+	background-color: var(--color-main-background);
+	border: 1px solid var(--color-border);
+	border-radius: 12px;
+	/* the banner is sticky over the scroller: a frame in the chat colour
+	   hides messages scrolling past its sides */
+	box-shadow: var(--iz-shadow-lift), 0 -6px 0 16px var(--iz-talk-chat-bg);
+}
+#content-vue.app-talk .message__pinned::before {
+	content: none;
+}
+#content-vue.app-talk .message__pinned .list-item__wrapper {
+	padding: 0;
+}
+#content-vue.app-talk .message__pinned .list-item-content {
+	padding-inline-start: 0;
+}
+#content-vue.app-talk .message__pinned .list-item {
+	--list-item-height: 30px;
+	padding: 8px 14px;
+}
+#content-vue.app-talk .message__pinned .list-item__anchor {
+	gap: 12px;
+	align-items: center;
+}
+#content-vue.app-talk .message__pinned .pin-icon {
+	flex: 0 0 30px;
+	width: 30px;
+	height: 30px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--border-radius-element);
+	background-color: var(--color-primary-element-light);
+	color: var(--color-primary-element);
+}
+#content-vue.app-talk .message__pinned .list-item-content__name {
+	font-size: var(--iz-fs-xs);
+	line-height: 14px;
+	color: var(--color-text-maxcontrast);
+}
+#content-vue.app-talk .message__pinned .list-item-content__subname {
+	font-size: var(--iz-fs-md);
+	line-height: 16px;
+}
+
+/* Day separator: small caps pill */
+#content-vue.app-talk .messages-date__text {
+	padding: 4px 12px;
+	font-size: var(--iz-fs-micro);
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--color-text-maxcontrast);
+	background-color: var(--color-main-background);
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-pill);
+	box-shadow: var(--iz-shadow);
+}
+
+/* "Unread messages" divider: tint line + tint pill */
+#content-vue.app-talk .message-unread-marker::before {
+	border-top-color: var(--color-primary-element-light-hover);
+}
+#content-vue.app-talk .message-unread-marker__wrapper {
+	padding: 3px 10px;
+	background-color: var(--color-primary-element-light);
+	border-radius: var(--border-radius-pill);
+	box-shadow: 0 0 0 12px var(--iz-talk-chat-bg);
+}
+#content-vue.app-talk .message-unread-marker__text {
+	font-size: var(--iz-fs-micro);
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--color-primary-element-light-text);
+}
+
+/* System messages: 12px, muted */
+#content-vue.app-talk .message-body.system,
+#content-vue.app-talk .message-body.system .message-main__text,
+#content-vue.app-talk .message-body.system .message-main__info {
+	font-size: var(--iz-fs-sm);
+	color: var(--color-text-maxcontrast);
+}
+
+/* Author line above a group: 12px semibold, full colour */
+#content-vue.app-talk .messages__author {
+	font-size: var(--iz-fs-sm);
+	font-weight: 600;
+	color: var(--color-main-text);
+}
+
+/* Message text: 14px / 1.5 in both chat styles */
+#content-vue.app-talk .message-main__text {
+	font-size: 14px;
+	line-height: 1.5;
+}
+#content-vue.app-talk .message-main__info {
+	font-size: var(--iz-fs-xs);
+}
+
+/* Bubbles: incoming = white card, outgoing = accent tint; 14px corners with
+   a 4px corner on the sender's side; 10px 14px inside. */
+#content-vue.app-talk .message--sided .message-body {
+	padding: 6px 10px;
+	border-radius: var(--border-radius-container);
+}
+#content-vue.app-talk .message--sided.incoming .message-body {
+	--message-body-hover: var(--color-background-hover);
+	background-color: var(--color-main-background);
+	border-color: var(--color-border);
+	border-start-start-radius: 4px;
+	box-shadow: 0 1px 2px oklch(0 0 0 / 0.04);
+}
+#content-vue.app-talk .message--sided.outgoing .message-body {
+	--message-body-hover: var(--color-primary-element-light-hover);
+	background-color: var(--color-primary-element-light);
+	border-color: transparent;
+	border-start-end-radius: 4px;
+}
+#content-vue.app-talk .incoming .messages-bubble > li:not(:last-child) .message-body {
+	border-end-start-radius: 4px;
+}
+#content-vue.app-talk .outgoing .messages-bubble > li:not(:last-child) .message-body {
+	border-end-end-radius: 4px;
+}
+/* restated hover (see the section rules) */
+#content-vue.app-talk .message:not(.message--deleted):hover > .message-body,
+#content-vue.app-talk .message--hovered .normal:not(.message--deleted) > .message-body {
+	background-color: var(--message-body-hover, var(--color-background-hover));
+}
+#content-vue.app-talk .message--sided.outgoing .message-main__info {
+	color: var(--color-primary-element-light-text);
+}
+/* List style: the hovered row is a white card with a hairline ring */
+#content-vue.app-talk .message:not(.message--sided):not(.message--deleted):hover > .message-body {
+	background-color: var(--color-main-background);
+	box-shadow: 0 0 0 1px var(--color-border);
+	border-radius: var(--border-radius-large);
+}
+
+/* Reply quote: white card, 3px accent edge, 12px text */
+#content-vue.app-talk .quote,
+#content-vue.app-talk .message--sided.outgoing .quote,
+#content-vue.app-talk .message--sided.incoming .quote {
+	padding: 6px 10px;
+	gap: 6px;
+	font-size: var(--iz-fs-sm);
+	color: var(--color-main-text);
+	background-color: var(--color-main-background);
+	border: 0;
+	border-radius: var(--border-radius-element);
+}
+#content-vue.app-talk .message--sided.incoming .quote,
+#content-vue.app-talk .message:not(.message--sided) .quote {
+	background-color: var(--color-background-dark);
+}
+#content-vue.app-talk .quote::before {
+	width: 3px;
+	border-radius: var(--border-radius-element) 0 0 var(--border-radius-element);
+	background-color: var(--color-primary-element);
+}
+
+/* Reactions: 26px pills, 12px semibold. Others' = outlined white,
+   yours = tint with accent ring. */
+#content-vue.app-talk .reactions-wrapper .reaction-button--trigger {
+	--button-size: 26px;
+	min-height: 26px;
+	height: 26px;
+	border-radius: var(--border-radius-pill);
+	font-size: var(--iz-fs-sm);
+	font-weight: 600;
+}
+#content-vue.app-talk .reactions-wrapper .reaction-button--trigger.button-vue--secondary,
+#content-vue.app-talk .reactions-wrapper.light .reaction-button--trigger.button-vue--secondary {
+	background-color: var(--color-main-background);
+	border: 1px solid var(--color-border);
+	color: var(--color-main-text);
+}
+#content-vue.app-talk .reactions-wrapper .reaction-button--trigger.button-vue--secondary:hover {
+	background-color: var(--color-background-hover);
+}
+#content-vue.app-talk .reactions-wrapper .reaction-button--trigger.button-vue--primary {
+	background-color: var(--color-primary-element-light);
+	border: 1px solid var(--color-primary-element);
+	color: var(--color-primary-element-light-text);
+}
+#content-vue.app-talk .reactions-wrapper .reaction-button--trigger.button-vue--primary:hover {
+	background-color: var(--color-primary-element-light-hover);
+}
+
+/* Hover action bar on a message */
+#content-vue.app-talk .message-buttons-bar {
+	padding: 2px;
+	height: auto;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large);
+	box-shadow: var(--iz-shadow-lift);
+	color: var(--color-main-text);
+}
+
+/* Poll card (border colour left alone: Talk turns it pink on hover) */
+#content-vue.app-talk .poll-card {
+	padding: 12px 14px;
+	border-width: 1px;
+	border-radius: var(--border-radius-large);
+}
+#content-vue.app-talk .poll-card__header {
+	margin-bottom: 8px;
+	font-weight: 600;
+	font-size: 14px;
+}
+#content-vue.app-talk .poll-card__footer {
+	font-size: var(--iz-fs-sm);
+}
+
+/* Mention chips */
+#content-vue.app-talk .mention-chip .nc-chip__text {
+	font-weight: 600;
+}
+
+/* Scroll-to-bottom: white 36px button, accent icon */
+#content-vue.app-talk .scroll-to-bottom__button.button-vue--secondary {
+	--button-size: 36px;
+	width: 36px;
+	height: 36px;
+	border-radius: var(--border-radius-large);
+	border: 1px solid var(--color-border);
+	background-color: var(--color-main-background);
+	color: var(--color-primary-element);
+	box-shadow: var(--iz-shadow-lift);
+}
+#content-vue.app-talk .scroll-to-bottom__button.button-vue--secondary:hover {
+	background-color: var(--color-background-hover);
+}
+
+/* — 9.5 Call view —
+   A deep navy stage, the centre controls in one glass bar, pill chips for
+   the timer and participant count. Same in light and dark. */
+#content-vue.app-talk #call-container,
+#content-vue.app-talk > .app-content:has(#call-container) {
+	background-color: var(--iz-talk-stage);
+}
+#content-vue.app-talk > .app-content:has(#call-container) {
+	border-color: transparent;
+}
+#content-vue.app-talk .top-bar--in-call .call-time .button-vue,
+#content-vue.app-talk .top-bar--in-call .top-bar__participants-button {
+	background-color: oklch(1 0 0 / 0.1);
+	border-radius: var(--border-radius-pill);
+}
+#content-vue.app-talk #call-container > .bottom-bar > .bottom-bar-call-controls:has(.buttons-bar) {
+	padding: 4px;
+	background-color: oklch(1 0 0 / 0.08);
+	border: 1px solid oklch(1 0 0 / 0.12);
+	border-radius: var(--border-radius-container);
+	backdrop-filter: blur(8px);
+}
+#content-vue.app-talk #call-container .video-container,
+#content-vue.app-talk #call-container .localVideoContainer,
+#content-vue.app-talk #call-container .videoContainer {
+	border-radius: var(--border-radius-container);
+}
+
+/* — 9.6 Composer — */
+#content-vue.app-talk .chatView > .wrapper {
+	padding: 0;
+	background-color: var(--iz-talk-chat-bg);
+}
+#content-vue.app-talk .chatView > .wrapper .indicator {
+	padding-inline: 18px;
+	font-size: var(--iz-fs-sm);
+}
+#content-vue.app-talk .new-message-form {
+	gap: 8px;
+	padding: 12px 16px;
+	align-items: center;
+	background-color: var(--color-main-background);
+	border-top: 1px solid var(--color-border);
+}
+/* Field: 42px, 10px corners, subtle fill, 14px text */
+#content-vue.app-talk .new-message-form .rich-contenteditable__input {
+	--contenteditable-block-offset: calc(var(--contenteditable-space) + 3px);
+	min-height: 42px;
+	font-size: 14px;
+}
+#content-vue.app-talk .new-message-form .rich-contenteditable__input:not(.rich-contenteditable__input--disabled):not([contenteditable='false']) {
+	background-color: var(--iz-talk-chat-bg);
+	border-width: 1px;
+	border-color: var(--color-border-dark);
+	border-radius: var(--border-radius-large);
+}
+#content-vue.app-talk .new-message-form .rich-contenteditable__input:not(.rich-contenteditable__input--disabled):not([contenteditable='false']):hover {
+	border-color: var(--color-primary-element-light-hover);
+}
+#content-vue.app-talk .new-message-form .rich-contenteditable__input:not(.rich-contenteditable__input--disabled):not([contenteditable='false']):focus {
+	background-color: var(--color-main-background);
+	border-color: var(--color-primary-element);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary-element) 18%, transparent);
+}
+#content-vue.app-talk .new-message-form__emoji-picker {
+	top: 6px;
+}
+/* "+" = 38px outlined square; "…" stays plain; record/send = 38px tint */
+#content-vue.app-talk .new-message-form > .new-message-form__attachments .button-vue {
+	--button-size: 38px;
+	width: 38px;
+	height: 38px;
+	border: 1px solid var(--color-border-dark);
+	background-color: var(--color-main-background);
+	color: var(--color-main-text);
+}
+#content-vue.app-talk .new-message-form > .new-message-form__attachments .button-vue:hover {
+	background-color: var(--color-background-hover);
+}
+#content-vue.app-talk .new-message-form > .audio-recorder .button-vue,
+#content-vue.app-talk .new-message-form > .new-message-form__send-button,
+#content-vue.app-talk .new-message-form > .button-vue--primary,
+#content-vue.app-talk .new-message-form > div > .button-vue--primary {
+	--button-size: 38px;
+	width: 38px;
+	height: 38px;
+	border: 0;
+	background-color: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text);
+}
+#content-vue.app-talk .new-message-form > .audio-recorder .button-vue:hover,
+#content-vue.app-talk .new-message-form > .new-message-form__send-button:hover,
+#content-vue.app-talk .new-message-form > .button-vue--primary:hover,
+#content-vue.app-talk .new-message-form > div > .button-vue--primary:hover {
+	background-color: var(--color-primary-element-light-hover);
+}
+
+/* — 9.7 Right sidebar — */
+#content-vue.app-talk .app-sidebar .app-sidebar-header .content__name {
+	font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+	font-size: 18px;
+	font-weight: 700;
+}
+/* Header: 16px inset, like the cards' content */
+#content-vue.app-talk .app-sidebar .app-sidebar-header {
+	padding: 7px 0 0 7px;
+}
+#content-vue.app-talk .app-sidebar .app-sidebar-header .content__actions,
+#content-vue.app-talk .app-sidebar .app-sidebar-header .app-sidebar__close {
+	margin-top: 7px;
+	margin-inline-end: 7px;
+}
+/* Tabs: icon beside an 11px small-caps label, left-aligned, 2px accent
+   underline on the active tab, no tinted background. */
+#content-vue.app-talk .app-sidebar-tabs__nav {
+	justify-content: flex-start;
+	gap: 18px;
+	margin: 14px 16px 0;
+	padding: 0;
+}
+#content-vue.app-talk .app-sidebar-tabs__highlight {
+	background-color: transparent;
+}
+#content-vue.app-talk .app-sidebar-tabs__nav [class*='_sidebarTabsButton_'][class*='app-sidebar-tabs__tab'] {
+	flex: 0 0 auto;
+	flex-direction: row;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	padding: 9px 2px;
+	border-radius: 0;
+	background-color: transparent;
+	color: var(--color-text-maxcontrast);
+}
+#content-vue.app-talk .app-sidebar-tabs__nav [class*='_sidebarTabsButton_'][class*='app-sidebar-tabs__tab']:hover {
+	background-color: transparent;
+	color: var(--color-main-text);
+}
+#content-vue.app-talk .app-sidebar-tabs__nav [class*='_sidebarTabsButton_selected'][class*='app-sidebar-tabs__tab'],
+#content-vue.app-talk .app-sidebar-tabs__nav [class*='_sidebarTabsButton_selected'][class*='app-sidebar-tabs__tab']:hover {
+	color: var(--color-primary-element-hover);
+}
+#content-vue.app-talk .app-sidebar-tabs__nav [class*='_sidebarTabsButton_'][class*='app-sidebar-tabs__tab']::after {
+	left: 0;
+	bottom: -1px;
+	transform: none;
+	width: 100%;
+	height: 2px;
+	border-radius: 0;
+}
+#content-vue.app-talk .app-sidebar-tabs__nav [class*='_sidebarTabsButton__icon'] svg {
+	width: 16px;
+	height: 16px;
+}
+#content-vue.app-talk .app-sidebar-tabs__nav [class*='_sidebarTabsButton__name'] {
+	font-size: var(--iz-fs-xs);
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+/* Three or more tabs (the in-call Chat tab, our Talk build's "Recording
+   drafts") don't fit side by side: share the width, icon above the label,
+   long labels end in an ellipsis. */
+#content-vue.app-talk .app-sidebar-tabs__nav:has(> :nth-child(3)) {
+	gap: 4px;
+}
+#content-vue.app-talk .app-sidebar-tabs__nav:has(> :nth-child(3)) [class*='_sidebarTabsButton_'][class*='app-sidebar-tabs__tab'] {
+	flex: 1 1 0;
+	flex-direction: column;
+	gap: 4px;
+	padding: 6px 2px 8px;
+}
+#content-vue.app-talk .app-sidebar-tabs__nav:has(> :nth-child(3)) [class*='_sidebarTabsButton__name'] {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	letter-spacing: 0;
+}
+#content-vue.app-talk .app-sidebar .search-form {
+	margin-top: 12px;
+	padding-inline: 16px;
+	gap: 6px;
+}
+/* Participants: one bordered group, rows split by hairlines. The list is
+   virtualised at 52px a row (2px + 48px + 2px): keep every row exactly that. */
+#content-vue.app-talk .app-sidebar .participant .list-item__wrapper,
+#content-vue.app-talk .app-sidebar .list-item__wrapper.participant {
+	padding: 2px 0;
+}
+#content-vue.app-talk .app-sidebar .participant .avatardiv,
+#content-vue.app-talk .app-sidebar .participant .avatardiv img {
+	width: 32px;
+	height: 32px;
+}
+#content-vue.app-talk .app-sidebar .participant .list-item {
+	--list-item-height: 40px;
+	padding: 4px 12px;
+	border-radius: 0;
+	box-shadow: inset 0 -1px 0 var(--color-border);
+}
+#content-vue.app-talk .app-sidebar li:has(> ul > .participant) > ul,
+#content-vue.app-talk .app-sidebar ul:has(> .participant) {
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large);
+	margin: 12px 16px 0;
+	box-sizing: border-box;
+	width: auto;
+	max-width: calc(100% - 32px);
+}
+#content-vue.app-talk .app-sidebar .participant:first-child .list-item {
+	border-start-start-radius: var(--border-radius-large);
+	border-start-end-radius: var(--border-radius-large);
+}
+#content-vue.app-talk .app-sidebar .participant:last-child .list-item {
+	box-shadow: none;
+	border-end-start-radius: var(--border-radius-large);
+	border-end-end-radius: var(--border-radius-large);
+}
+#content-vue.app-talk .app-sidebar .participant .list-item-content__name {
+	font-size: 14px;
+	font-weight: 500;
+}
+#content-vue.app-talk .app-sidebar .participant__user-badge {
+	font-weight: 400;
+	color: var(--color-text-maxcontrast);
+}
+
+/* — 9.8 Talk Home —
+   No outer card; the greeting and each section are cards. Talk's large 3D
+   illustrations become 56px accent tiles; "Unread mentions" and "Message
+   reminders" get a 40px tile beside their title instead. */
+#content-vue.app-talk .talk-dashboard-wrapper {
+	padding: 0;
+	gap: var(--iz-talk-gap);
+	max-height: none;
+}
+#content-vue.app-talk .talk-dashboard__menu {
+	margin-bottom: 0;
+	padding: 16px 24px 24px 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	background-color: var(--color-main-background);
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-container);
+	box-shadow: var(--iz-shadow);
+}
+#content-vue.app-talk .talk-dashboard__header {
+	margin: 0;
+	padding-inline-start: calc(var(--default-clickable-area) + 10px);
+	font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+	font-size: 28px;
+	line-height: 34px;
+	font-weight: 700;
+}
+#content-vue.app-talk .talk-dashboard__actions {
+	gap: 10px;
+	padding: 0 0 0 8px;
+}
+#content-vue.app-talk .talk-dashboard__actions .button-vue,
+#content-vue.app-talk .dashboard-section__action .button-vue {
+	height: 38px;
+	padding-inline: 14px;
+	border-radius: var(--border-radius-element);
+	font-size: var(--iz-fs-md);
+	font-weight: 600;
+}
+#content-vue.app-talk .talk-dashboard__actions .button-vue {
+	width: auto;
+}
+#content-vue.app-talk .talk-dashboard__actions .button-vue--primary {
+	box-shadow: var(--iz-shadow-accent);
+}
+#content-vue.app-talk .talk-dashboard__actions .button-vue--secondary,
+#content-vue.app-talk .dashboard-section__action .button-vue--secondary {
+	background-color: var(--color-main-background);
+	color: var(--color-main-text);
+	border: 1px solid var(--color-border-dark);
+}
+#content-vue.app-talk .talk-dashboard__actions .button-vue--secondary:hover,
+#content-vue.app-talk .dashboard-section__action .button-vue--secondary:hover {
+	background-color: var(--color-background-hover);
+}
+#content-vue.app-talk .talk-dashboard__items {
+	gap: var(--iz-talk-gap);
+	justify-content: flex-start;
+}
+#content-vue.app-talk .talk-dashboard__chats {
+	gap: var(--iz-talk-gap);
+}
+#content-vue.app-talk .talk-dashboard__items > .event-section {
+	margin-bottom: 0;
+}
+#content-vue.app-talk .dashboard-section {
+	height: auto;
+	background-color: var(--color-main-background);
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-container);
+	box-shadow: var(--iz-shadow);
+}
+#content-vue.app-talk .dashboard-section__content {
+	padding: 24px;
+	gap: 6px;
+}
+#content-vue.app-talk .dashboard-section__subtitle + .dashboard-section__description {
+	margin-top: -6px;
+}
+#content-vue.app-talk .dashboard-section__content > .dashboard-section__action,
+#content-vue.app-talk .dashboard-section__content > .button-vue {
+	margin-top: 8px;
+}
+#content-vue.app-talk .dashboard-section__title {
+	font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+	font-size: 18px;
+	font-weight: 700;
+}
+#content-vue.app-talk .dashboard-section__subtitle,
+#content-vue.app-talk .dashboard-section__description {
+	font-size: 14px;
+	font-weight: 400;
+	line-height: 21px;
+	color: var(--color-text-maxcontrast);
+}
+#content-vue.app-talk .dashboard-section__bar.image-container {
+	flex: 0 0 56px;
+	height: 56px;
+	align-self: flex-start;
+	margin-block-start: 24px;
+	margin-inline-start: 24px;
+	border-radius: var(--border-radius-container);
+	background: var(--color-primary-element-light) center / 28px no-repeat;
+}
+#content-vue.app-talk .dashboard-section__bar.image-container:has(img[src*='meetings']) {
+	background-image: var(--iz-talk-ico-calendar);
+}
+#content-vue.app-talk .dashboard-section__bar.image-container img {
+	visibility: hidden;
+}
+/* Mentions and reminders: tile beside the title instead of a side bar */
+#content-vue.app-talk .talk-dashboard__unread-mentions .dashboard-section__bar,
+#content-vue.app-talk .talk-dashboard__upcoming-reminders .dashboard-section__bar {
+	display: none;
+}
+#content-vue.app-talk .talk-dashboard__unread-mentions .dashboard-section__title,
+#content-vue.app-talk .talk-dashboard__upcoming-reminders .dashboard-section__title {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+#content-vue.app-talk .talk-dashboard__unread-mentions .dashboard-section__title::before,
+#content-vue.app-talk .talk-dashboard__upcoming-reminders .dashboard-section__title::before {
+	content: '';
+	flex: 0 0 40px;
+	height: 40px;
+	border-radius: var(--border-radius-large);
+	background: var(--color-primary-element-light) var(--iz-talk-ico-at) center / 20px no-repeat;
+}
+#content-vue.app-talk .talk-dashboard__upcoming-reminders .dashboard-section__title::before {
+	background-image: var(--iz-talk-ico-bell);
+}
+/* "Unread mentions" and "Message reminders" share a grid row: both cards
+   fill it, so they always have the same height (Talk caps the row at
+   320px and scrolls the mentions list inside its border). */
+#content-vue.app-talk .talk-dashboard__chats > div > .dashboard-section {
+	height: 100%;
+	box-sizing: border-box;
+}
+#content-vue.app-talk .talk-dashboard__conversations-list {
+	min-height: 0;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large);
+}
+
+/* — 9.9 Menus and popovers (teleported to <body>) —
+   Limited to Talk's own @nextcloud/vue popovers (theme nc-popover-9), so the
+   header menus on the same page keep the platform-wide look. */
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .v-popper__inner {
+	padding: 6px;
+	border: 1px solid var(--color-border);
+	border-radius: 12px;
+	box-shadow: var(--iz-talk-menu-shadow);
+}
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-button,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-link,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-router,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-checkbox,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-radio {
+	font-size: var(--iz-fs-md);
+	border-radius: var(--border-radius-element);
+}
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-button:hover,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-link:hover,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-router:hover,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-button:focus-visible,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-link:focus-visible,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-router:focus-visible {
+	background-color: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text);
+}
+/* Destructive items in red, also on hover. Talk marks some as .critical;
+   the rest (message "Delete") are known by their trash icon. */
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-button:has(.trash-can-icon, .trash-can-outline-icon),
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .critical > .action-button,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-button.critical {
+	color: var(--color-text-error);
+}
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-button:has(.trash-can-icon, .trash-can-outline-icon):hover,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-button:has(.trash-can-icon, .trash-can-outline-icon):focus-visible,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .critical > .action-button:hover,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .critical > .action-button:focus-visible,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-button.critical:hover {
+	background-color: color-mix(in oklab, var(--color-error) 10%, transparent);
+	color: var(--color-text-error);
+}
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-caption,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .app-navigation-caption {
+	font-size: var(--iz-fs-micro);
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--color-text-maxcontrast);
+}
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 .action-separator,
+body:has(#content-vue.app-talk) .v-popper__popper.v-popper--theme-nc-popover-9 li.action-separator {
+	margin-inline: 8px;
+	border-color: var(--color-border);
+}
+
+/* — 9.10 Dialogs (teleported to <body>) —
+   18px corners, hairline border, navy scrim, left-aligned 20px heading on
+   a header rule. */
+body:has(#content-vue.app-talk) .modal-mask {
+	--backdrop-color: 34, 20, 52; /* navy scrim, ≈ --iz-scrim */
+}
+body:has(#content-vue.app-talk) .modal-wrapper .modal-container {
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-container-large);
+	box-shadow: var(--iz-shadow-modal);
+}
+body:has(#content-vue.app-talk) .modal-wrapper .dialog__name {
+	text-align: start;
+	margin-inline: 0 var(--default-clickable-area);
+	font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+	font-size: 20px;
+	font-weight: 700;
 }

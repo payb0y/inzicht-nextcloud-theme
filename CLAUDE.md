@@ -118,7 +118,8 @@ Key facts, learned the hard way — respect them:
 ## Single-file CSS (do NOT re-split)
 
 All styles are in one `core/css/server.css`, organized into commented sections
-(1 fonts, 2 font-wiring, 3 palette, 4 components, 5 motion, 6 header logo, 7 login).
+(1 fonts, 2 font-wiring, 3 palette, 4 components, 5 motion, 6 header logo, 7 login,
+8 `.iz-*` primitives, 9 Talk).
 
 This is deliberate. Nextcloud adds a `?v=` cache-buster to the `<link>` for
 `server.css`, but `@import`-ed partials are fetched **without** the query and cached by
@@ -158,6 +159,35 @@ Rules when working on it:
 - Apps alias their legacy token names to `--iz-*` with a full fallback chain, e.g.
   `--bg-card: var(--iz-surface, var(--color-main-background, #fff))`, so they still
   render if the In Zicht theme isn't the active one.
+
+## Talk restyle (section 9)
+
+Section 9 restyles Nextcloud Talk (spreed, "ProjectLijn") as three floating cards
+(conversation list, chat, sidebar) on the pink backdrop. Rules specific to it:
+
+- Scope every rule with `#content-vue.app-talk` (the app) or
+  `body:has(#content-vue.app-talk)` (menus/dialogs Talk teleports to `<body>`).
+  The ID beats Talk's scoped `[data-v-…]` rules without `!important`.
+- Look only: no `display:none` on controls, no `pointer-events`, and no
+  position/z-index/overflow on the chat scrollers (they are virtualised).
+- An ID rule also beats Talk's own `:hover`/`:focus` variants of the same
+  property, so restate those next to the rule (see the bubble hover rule).
+- Check both chat styles (`occ user:setting <uid> spreed chat_style split|unified`),
+  light and dark, a call, Home, and widths above and below 1024px.
+- Talk's class names drift between releases; the list to re-check is in the
+  section header comment.
+- The values are 1:1 with Option B of the "Talk restyle — In Zicht design
+  options" canvas; change the canvas first, then the CSS.
+- The conversation and participant lists are virtualised with a fixed row
+  height: restyle rows inside it, never change a row's outer height.
+- Default room pictures are matched by their fixed `?v=` hash and redrawn as
+  tiles with data-URI icons. SVG can't read CSS variables, so each icon has a
+  light and a dark copy in 9.0 (three blocks): keep them in sync.
+- Keep the in-call top bar (`.top-bar--in-call`) out of header colour rules: it
+  sits light-on-dark over the call stage.
+- Production runs an in-house Talk build (recording-AI features, an extra
+  "Recording drafts" sidebar tab), not app-store Talk. Test against that build;
+  the local mirror's README says how to copy it in.
 
 ## Local dev / test harness (this machine)
 
